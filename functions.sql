@@ -475,15 +475,15 @@ BEGIN
     LOOP
         UPDATE _xml_doc d
         SET content = CASE
-                WHEN m.is_attr THEN
-                    regexp_replace(
-                        sl.content,
-                        '(\s)' || m.attr_name || '\s*=\s*"[^"]*"',
-                        '\1' || m.attr_name || '="' || replace(replace(public.xml_escape_text(kv.value), '\', '\\'), '&', '\&') || '"'
-                    )
-                ELSE
-                    public.xml_escape_text(kv.value)
-            END
+            WHEN m.is_attr THEN
+                regexp_replace(
+                    d.content,
+                    '(\s)' || m.attr_name || '\s*=\s*"[^"]*"',
+                    '\1' || m.attr_name || '="' || replace(replace(public.xml_escape_text(m.val), '\', '\\'), '&', '\&') || '"'
+                )
+            ELSE
+                public.xml_escape_text(m.val)
+        END
         FROM _xml_mappings m
         WHERE m.delete_from_id IS NULL
           AND m.repeat_from_id IS NULL
