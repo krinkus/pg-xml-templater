@@ -88,7 +88,7 @@ BEGIN
     v_result_xml := public.xml_render_template(1, 42);
     v_parsed_xml := v_result_xml::xml;
 
-    IF v_result_xml NOT LIKE '%ООО "Ромашка & Ко"%' THEN
+    IF v_result_xml NOT LIKE '%Ромашка &amp; Ко%' THEN
         RAISE EXCEPTION 'Test failed: supplierName not rendered properly';
     END IF;
 
