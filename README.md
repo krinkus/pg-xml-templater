@@ -51,6 +51,8 @@ psql -U postgres -d your_db -f demo.sql
 Render a document in SQL:
 
 ```sql
+-- 1  = template ID from xml_templates (p_template_id)
+-- 42 = document/entity ID passed into data source functions (p_param)
 SELECT public.xml_render_template(1, 42);
 ```
 
@@ -108,5 +110,7 @@ psql -U postgres -d your_db -f demo.sql
 Вызов генерации в коде:
 
 ```sql
+-- 1  = ID шаблона из таблицы xml_templates (p_template_id)
+-- 42 = ID документа/сущности, передаваемый в функции-источники данных (p_param)
 SELECT public.xml_render_template(1, 42);
 ```
