@@ -40,9 +40,9 @@ BEGIN
     ) t;
 
     -- Проставляем имена тегов и для закрывающих тегов
-    UPDATE _xml_nodes_raw
-    SET tag_name = trim((regexp_match(content, '^</([^\s>]+)'))[1])
-    WHERE is_closing;
+    UPDATE _xml_nodes_raw r
+    SET tag_name = trim((regexp_match(r.content, '^</([^\s>]+)'))[1])
+    WHERE r.is_closing;
 
     -- Вставляем пустые текстовые узлы внутрь пустых парных тегов (<tag></tag>)
     INSERT INTO _xml_nodes_raw (node_id, content, is_closing, is_self)
@@ -93,10 +93,10 @@ BEGIN
         WHERE n.end_id IS NOT NULL
         ORDER BY n.node_id
     LOOP
-        UPDATE _xml_nodes_raw
+        UPDATE _xml_nodes_raw r
         SET parent_id = v_rec.node_id
-        WHERE _xml_nodes_raw.node_id > v_rec.node_id
-          AND _xml_nodes_raw.node_id < v_rec.end_id;
+        WHERE r.node_id > v_rec.node_id
+          AND r.node_id < v_rec.end_id;
     END LOOP;
 
     RETURN QUERY
@@ -111,6 +111,7 @@ BEGIN
     ORDER BY n.node_id;
 END;
 $$;
+
 
 CREATE OR REPLACE FUNCTION public.xml_find_node(p_path text)
 RETURNS bigint
