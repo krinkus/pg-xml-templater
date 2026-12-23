@@ -1,3 +1,23 @@
+CREATE OR REPLACE FUNCTION public.xml_escape_text(p_val text)
+RETURNS text
+LANGUAGE sql
+IMMUTABLE
+AS $$
+    SELECT replace(
+        replace(
+            replace(
+                replace(
+                    replace(COALESCE(p_val, ''), '&', '&amp;'),
+                    '<', '&lt;'
+                ),
+                '>', '&gt;'
+            ),
+            '"', '&quot;'
+        ),
+        '''', '&apos;'
+    );
+$$;
+
 CREATE OR REPLACE FUNCTION public.xml_parse_nodes(p_xml text)
 RETURNS TABLE (
     node_id    bigint,
@@ -266,10 +286,10 @@ BEGIN
                     regexp_replace(
                         sl.content,
                         '(\s)' || m.attr_name || '\s*=\s*"[^"]*"',
-                        '\1' || m.attr_name || '="' || replace(replace(COALESCE(kv.value, ''), '\', '\\'), '&', '\&') || '"'
+                        '\1' || m.attr_name || '="' || replace(replace(public.xml_escape_text(kv.value), '\', '\\'), '&', '\&') || '"'
                     )
                 ELSE
-                    COALESCE(kv.value, '')
+                    public.xml_escape_text(kv.value)
             END
             FROM _xml_mappings m
             JOIN json_each_text(v_row.js) kv ON lower(kv.key) = lower(m.json_key)
@@ -455,15 +475,15 @@ BEGIN
     LOOP
         UPDATE _xml_doc d
         SET content = CASE
-            WHEN m.is_attr THEN
-                regexp_replace(
-                    d.content,
-                    '(\s)' || m.attr_name || '\s*=\s*"[^"]*"',
-                    '\1' || m.attr_name || '="' || replace(replace(COALESCE(m.val, ''), '\', '\\'), '&', '\&') || '"'
-                )
-            ELSE
-                COALESCE(m.val, '')
-        END
+                WHEN m.is_attr THEN
+                    regexp_replace(
+                        sl.content,
+                        '(\s)' || m.attr_name || '\s*=\s*"[^"]*"',
+                        '\1' || m.attr_name || '="' || replace(replace(public.xml_escape_text(kv.value), '\', '\\'), '&', '\&') || '"'
+                    )
+                ELSE
+                    public.xml_escape_text(kv.value)
+            END
         FROM _xml_mappings m
         WHERE m.delete_from_id IS NULL
           AND m.repeat_from_id IS NULL
