@@ -9,6 +9,8 @@ VALUES (
         <Supplier inn="">Шаблон Поставщика</Supplier>
         <Customer inn="">Шаблон Покупателя</Customer>
         <Comment></Comment>
+        <Note />
+        <EmptyFlag />
     </Header>
     <Items>
         <Table>
@@ -39,7 +41,8 @@ AS $$
             'ООО "Ромашка & Ко"'    AS supplierName,
             '7701234567'            AS supplierInn,
             'АО "Вектор"'           AS customerName,
-            '7810987654'            AS customerInn
+            '7810987654'            AS customerInn,
+            'Самозакрывающийся тег раскрыт' AS noteText
     ) t;
 $$;
 
@@ -71,6 +74,7 @@ VALUES
     (1, 'Document\Header\Customer',          'customerName'),
     (1, 'Document\Header\Customer\@inn',     'customerInn'),
     (1, 'Document\Header\Comment',           'sessionComment'),
+    (1, 'Document\Header\Note',              'noteText'),
     (2, 'Document\Items\Table\Row[2]\@lineNo',  'lineNo'),
     (2, 'Document\Items\Table\Row[2]\Cell[1]',  'itemName'),
     (2, 'Document\Items\Table\Row[2]\Cell[2]',  'qty'),
@@ -94,6 +98,14 @@ BEGIN
 
     IF v_result_xml NOT LIKE '%Срочная отгрузка со склада СПб%' THEN
         RAISE EXCEPTION 'Test failed: session override not applied';
+    END IF;
+
+    IF v_result_xml NOT LIKE '%<Note>Самозакрывающийся тег раскрыт</Note>%' THEN
+        RAISE EXCEPTION 'Test failed: self-closing tag <Note /> was not expanded';
+    END IF;
+
+    IF v_result_xml NOT LIKE '%<EmptyFlag />%' THEN
+        RAISE EXCEPTION 'Test failed: untouched self-closing tag <EmptyFlag /> was altered';
     END IF;
 
     IF v_result_xml NOT LIKE '%lineNo="2"%' THEN
