@@ -288,6 +288,13 @@ BEGIN
                         '(\s)' || m.attr_name || '\s*=\s*"[^"]*"',
                         '\1' || m.attr_name || '="' || replace(replace(public.xml_escape_text(kv.value), '\', '\\'), '&', '\&') || '"'
                     )
+                WHEN sl.node_id = m.target_node_id AND sl.content ~ '^<[^!?][^>]*/>$' THEN
+                    CASE
+                        WHEN COALESCE(kv.value, '') <> '' THEN
+                            regexp_replace(sl.content, '\s*/\s*>$', '>' || public.xml_escape_text(kv.value) || '</' || sl.tag_name || '>')
+                        ELSE
+                            sl.content
+                    END
                 ELSE
                     public.xml_escape_text(kv.value)
             END
@@ -297,6 +304,7 @@ BEGIN
               AND m.upd_order = v_ord.upd_order
               AND (
                   (m.is_attr AND sl.node_id = m.target_node_id)
+                  OR (NOT m.is_attr AND sl.node_id = m.target_node_id AND sl.content ~ '^<[^!?][^>]*/>$')
                   OR (NOT m.is_attr AND sl.parent_id = m.target_node_id AND sl.tag_name IS NULL AND NOT sl.is_closing)
               );
         END LOOP;
@@ -481,6 +489,13 @@ BEGIN
                     '(\s)' || m.attr_name || '\s*=\s*"[^"]*"',
                     '\1' || m.attr_name || '="' || replace(replace(public.xml_escape_text(m.val), '\', '\\'), '&', '\&') || '"'
                 )
+            WHEN d.node_id = m.target_node_id AND d.content ~ '^<[^!?][^>]*/>$' THEN
+                CASE
+                    WHEN COALESCE(m.val, '') <> '' THEN
+                        regexp_replace(d.content, '\s*/\s*>$', '>' || public.xml_escape_text(m.val) || '</' || d.tag_name || '>')
+                    ELSE
+                        d.content
+                END
             ELSE
                 public.xml_escape_text(m.val)
         END
@@ -490,6 +505,7 @@ BEGIN
           AND m.upd_order = v_ord.upd_order
           AND (
               (m.is_attr AND d.node_id = m.target_node_id)
+              OR (NOT m.is_attr AND d.node_id = m.target_node_id AND d.content ~ '^<[^!?][^>]*/>$')
               OR (NOT m.is_attr AND d.parent_id = m.target_node_id AND d.tag_name IS NULL AND NOT d.is_closing)
           );
     END LOOP;
