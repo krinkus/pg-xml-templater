@@ -30,31 +30,38 @@ AS $$
 DECLARE
     v_match   text[];
     v_escaped text;
-    v_quote   text;
 BEGIN
-    v_escaped := public.xml_escape_text(p_val);
+    IF p_val IS NOT NULL THEN
+        v_escaped := substring(
+            xmlelement(name x, xmlattributes(p_val AS v))::text
+            FROM '^<x v="(.*)"/>$'
+        );
+    END IF;
 
-    -- Проверяем от начала тега, чтобы не зацепить совпадение внутри значений предыдущих атрибутов
+    -- 1. Ищем существующий атрибут строго от начала тега ^
     v_match := regexp_match(
         p_tag,
         '^(<[^\s/>]+(?:\s+[^\s=]+\s*=\s*(?:"[^"]*"|''[^'']*''))*?\s+'
         || regexp_replace(p_attr, '([.*+?^${}()|[\]\\])', '\\\1', 'g')
-        || '\s*=\s*)(["''])(.*?)\2',
+        || '\s*=\s*)(["''])(.*?)\2(.*)$',
         's'
     );
 
     IF v_match IS NOT NULL THEN
-        v_quote := v_match[2];
-        RETURN replace(
-            p_tag,
-            v_match[1] || v_quote || v_match[3] || v_quote,
-            v_match[1] || v_quote || v_escaped || v_quote
-        );
+        IF v_match[2] = '''' AND v_escaped IS NOT NULL THEN
+            v_escaped := replace(v_escaped, '''', '&apos;');
+        END IF;
+
+        RETURN v_match[1] || v_match[2] || COALESCE(v_escaped, '') || v_match[2] || v_match[4];
     END IF;
 
-    -- Если атрибута не было в теге, но передано непустое значение — добавляем его
+    -- 2. Добавляем новый атрибут перед > или />
     IF COALESCE(p_val, '') <> '' THEN
-        v_match := regexp_match(p_tag, '^(.*?)(\s*/?>)$', 's');
+        v_match := regexp_match(
+            p_tag,
+            '^(<[^\s/>]+(?:\s+[^\s=]+\s*=\s*(?:"[^"]*"|''[^'']*''))*)(\s*/?>)$',
+            's'
+        );
         IF v_match IS NOT NULL THEN
             RETURN v_match[1] || ' ' || p_attr || '="' || v_escaped || '"' || v_match[2];
         END IF;
