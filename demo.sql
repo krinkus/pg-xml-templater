@@ -301,19 +301,19 @@ BEGIN
         RAISE EXCEPTION 'Test 4.5 failed: title text escaping failed: %', v_edge_xml;
     END IF;
 
-    IF v_edge_xml NOT LIKE '%<SelfTag cond="x > 0">C:\1\path &amp; test</SelfTag>%' THEN
+    IF position('<SelfTag cond="x > 0">C:\1\path &amp; test</SelfTag>' in v_edge_xml) = 0 THEN
         RAISE EXCEPTION 'Test 4.6 failed: self-closing tag with > in attribute failed: %', v_edge_xml;
     END IF;
 
-    IF v_edge_xml NOT LIKE '%<![CDATA[raw <xml> & end ]]]]><![CDATA[> marker]]>%' THEN
+    IF position('<![CDATA[raw <xml> & end ]]]]><![CDATA[> marker]]>' in v_edge_xml) = 0 THEN
         RAISE EXCEPTION 'Test 4.7 failed: CDATA escaping/splitting failed: %', v_edge_xml;
     END IF;
 
-    IF v_edge_xml NOT LIKE '%<Item code="A1" cond="a > b">Позиция \1</Item>%' THEN
+    IF position('<Item code="A1" cond="a > b">Позиция \1</Item>' in v_edge_xml) = 0 THEN
         RAISE EXCEPTION 'Test 4.8 failed: first item expansion failed: %', v_edge_xml;
     END IF;
 
-    IF v_edge_xml NOT LIKE '%<Item code="B2" cond="a > b" />%' THEN
+    IF position('<Item code="B2" cond="a > b" />' in v_edge_xml) = 0 THEN
         RAISE EXCEPTION 'Test 4.9 failed: empty second item must stay self-closing: %', v_edge_xml;
     END IF;
 END;
