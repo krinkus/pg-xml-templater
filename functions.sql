@@ -350,8 +350,11 @@ BEGIN
                      AND sl.content ~ '^<[^!?](?:[^"''>]|"[^"]*"|''[^'']*'')*/>$' THEN
                     CASE
                         WHEN COALESCE(kv.value, '') <> '' THEN
-                            (regexp_match(sl.content, '^(.*?)\s*/\s*>$', 's'))[1]
-                            || '>' || public.xml_escape_text(kv.value) || '</' || sl.tag_name || '>'
+                            (regexp_match(
+                                sl.content,
+                                '^(<[^\s/>]+(?:\s+[^\s=]+\s*=\s*(?:"[^"]*"|''[^'']*''))*)\s*/\s*>$',
+                                's'
+                                ))[1] || '>' || public.xml_escape_text(kv.value) || '</' || sl.tag_name || '>'
                         ELSE
                             sl.content
                     END
@@ -551,8 +554,11 @@ BEGIN
                  AND d.content ~ '^<[^!?](?:[^"''>]|"[^"]*"|''[^'']*'')*/>$' THEN
                 CASE
                     WHEN COALESCE(m.val, '') <> '' THEN
-                        (regexp_match(d.content, '^(.*?)\s*/\s*>$', 's'))[1]
-                        || '>' || public.xml_escape_text(m.val) || '</' || d.tag_name || '>'
+                        (regexp_match(
+                        sl.content,
+                        '^(<[^\s/>]+(?:\s+[^\s=]+\s*=\s*(?:"[^"]*"|''[^'']*''))*)\s*/\s*>$',
+                        's'
+                        ))[1] || '>' || public.xml_escape_text(kv.value) || '</' || sl.tag_name || '>'
                     ELSE
                         d.content
                 END
