@@ -138,17 +138,17 @@ $$;
 INSERT INTO public.xml_template_groups (id, template_id, sort_order, source_func, delete_from, repeat_from)
 VALUES
     (3, 2, 10, 'demo_get_edge_header', NULL, NULL),
-    (4, 2, 20, 'demo_get_edge_items',  'Order\Items', 'Order\Items\Item');
+    (4, 2, 20, 'demo_get_edge_items',  'Order\Items', 'Order\Items\Item[1]');
 
 INSERT INTO public.xml_template_fields (group_id, xml_path, json_key)
 VALUES
-    (3, 'Order\@id',              'orderId'),
-    (3, 'Order\@status',          'orderStatus'),
-    (3, 'Order\Title',            'titleText'),
-    (3, 'Order\SelfTag',          'selfText'),
-    (3, 'Order\Payload',          'cdataText'),
-    (4, 'Order\Items\Item\@code', 'itemCode'),
-    (4, 'Order\Items\Item',       'itemVal');
+    (3, 'Order\@id',                 'orderId'),
+    (3, 'Order\@status',             'orderStatus'),
+    (3, 'Order\Title',               'titleText'),
+    (3, 'Order\SelfTag',             'selfText'),
+    (3, 'Order\Payload',             'cdataText'),
+    (4, 'Order\Items\Item[1]\@code', 'itemCode'),
+    (4, 'Order\Items\Item[1]',       'itemVal');
 
 -- =============================================================================
 -- 3. Прогон всех юнит- и интеграционных тестов
@@ -275,8 +275,8 @@ BEGIN
         RAISE EXCEPTION 'Test 3.6 failed: empty table section was not deleted';
     END IF;
 
-    -- -------------------------------------------------------------------------
-    -- Блок 4. Интеграционный тест крайних случаев EDGE_CASES_V1 (после ::xml)
+-- -------------------------------------------------------------------------
+    -- Блок 4. Интеграционный тест крайних случаев EDGE_CASES_V1
     -- -------------------------------------------------------------------------
     v_edge_xml := public.xml_render_template(2, 1);
     PERFORM v_edge_xml::xml;
@@ -289,8 +289,8 @@ BEGIN
         RAISE EXCEPTION 'Test 4.2 failed: id attribute not updated: %', v_edge_xml;
     END IF;
 
-    IF v_edge_xml NOT LIKE '%status="confirmed &amp; paid"%' THEN
-        RAISE EXCEPTION 'Test 4.3 failed: status attribute failed: %', v_edge_xml;
+    IF v_edge_xml NOT LIKE '%status=''confirmed &amp; paid''%' THEN
+        RAISE EXCEPTION 'Test 4.3 failed: single-quoted status attribute failed: %', v_edge_xml;
     END IF;
 
     IF v_edge_xml NOT LIKE '%<!-- комментарий не должен затереться -->%' THEN
@@ -301,22 +301,20 @@ BEGIN
         RAISE EXCEPTION 'Test 4.5 failed: title text escaping failed: %', v_edge_xml;
     END IF;
 
-    IF v_edge_xml NOT LIKE '%<SelfTag cond="x &gt; 0">C:\1\path &amp; test</SelfTag>%' THEN
-        RAISE EXCEPTION 'Test 4.6 failed: self-closing tag expansion failed: %', v_edge_xml;
+    IF v_edge_xml NOT LIKE '%<SelfTag cond="x > 0">C:\1\path &amp; test</SelfTag>%' THEN
+        RAISE EXCEPTION 'Test 4.6 failed: self-closing tag with > in attribute failed: %', v_edge_xml;
     END IF;
 
     IF v_edge_xml NOT LIKE '%<![CDATA[raw <xml> & end ]]]]><![CDATA[> marker]]>%' THEN
         RAISE EXCEPTION 'Test 4.7 failed: CDATA escaping/splitting failed: %', v_edge_xml;
     END IF;
 
-    IF v_edge_xml NOT LIKE '%<Item code="A1" cond="a &gt; b">Позиция \1</Item>%' THEN
+    IF v_edge_xml NOT LIKE '%<Item code="A1" cond="a > b">Позиция \1</Item>%' THEN
         RAISE EXCEPTION 'Test 4.8 failed: first item expansion failed: %', v_edge_xml;
     END IF;
 
-    IF v_edge_xml NOT LIKE '%<Item code="B2" cond="a &gt; b"/>%' THEN
+    IF v_edge_xml NOT LIKE '%<Item code="B2" cond="a > b" />%' THEN
         RAISE EXCEPTION 'Test 4.9 failed: empty second item must stay self-closing: %', v_edge_xml;
     END IF;
-
-    RAISE NOTICE 'ALL TESTS PASSED! Generated WAYBILL XML:%', E'\n' || v_result_xml;
 END;
 $$;
