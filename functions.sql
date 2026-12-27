@@ -282,12 +282,16 @@ DECLARE
 BEGIN
     SELECT
         m.repeat_from_id,
-        COALESCE(m.repeat_to_id, (SELECT end_id FROM _xml_doc WHERE node_id = m.repeat_from_id))
+        COALESCE(
+            m.repeat_to_id,
+            (SELECT end_id FROM _xml_doc WHERE node_id = m.repeat_from_id),
+            m.repeat_from_id
+        )
     INTO v_from_id, v_to_id
     FROM _xml_mappings m
     WHERE m.group_id = p_group_id
     LIMIT 1;
-
+    
     IF v_from_id IS NULL OR v_to_id IS NULL THEN
         RETURN;
     END IF;
@@ -581,8 +585,9 @@ BEGIN
             LOOP
                 v_del_end := COALESCE(
                     v_subgrp.delete_to_id,
-                    (SELECT end_id FROM _xml_doc WHERE node_id = v_subgrp.delete_from_id)
-                );
+                    (SELECT end_id FROM _xml_doc WHERE node_id = v_subgrp.delete_from_id),
+                    v_subgrp.delete_from_id
+                );            
 
                 DELETE FROM _xml_doc
                 WHERE node_id BETWEEN v_subgrp.delete_from_id AND v_del_end;
