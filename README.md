@@ -26,19 +26,27 @@ Standard PostgreSQL XML functions (`xmlelement`, `xmlagg`) force you to hardcode
 * **Zero Dependencies**: Runs on any PostgreSQL instance (including managed cloud databases like AWS RDS or Yandex Managed PostgreSQL) where C-extensions or `plpython3u` are restricted.
 * **Namespace-agnostic (`xmlns`)**: Parses tag structures directly without cumbersome namespace array boilerplate.
 * **Attributes, Empty & Self-Closing Tags**:
-  * Paths like `Document\Header\@docDate` update attributes in place;
+  * Paths like `Document\Header\@docDate` update existing single- or double-quoted attributes while keeping quote style, or append missing attributes when a non-empty value is passed;
   * Paths like `Document\Header\Comment` populate empty tags (`<Comment></Comment>`);
   * Self-closing tags (`<Note />`) automatically expand to `<Note>value</Note>` when a value is provided, while untouched ones (`<EmptyFlag />`) remain intact.
 * **Automatic XML Escaping**: Special characters (`&`, `<`, `>`, `"`, `'`) are safely escaped before substitution.
 * **Dynamic Subtree Cloning (`repeat_from` / `repeat_to`)**: Clones entire XML subtrees (e.g., table rows or `entry` blocks) for each row returned by the data source function.
 * **Conditional Section Removal (`delete_from` / `delete_to`)**: Automatically strips target sections if the data source returns an empty result set to maintain XSD validity.
 * **Session Variables (`_xml_session_vars`)**: Allows session-level overrides and environment context injection.
+* **CDATA, Comments & Special Constructs**: Tokenizes `<![CDATA[...]]>`, multi-line comments (`<!--...-->`), `DOCTYPE`, and processing instructions (`<?...?>`) intact without breaking tag nesting or overwriting comments.
 
 ### Path Syntax (`xml_path`)
 
 * `Document\Header\Supplier` — targets text content of `<Supplier>`.
 * `Document\Items\Table\Row[2]\Cell[1]` — targets by 1-based positional index among sibling tags with the same name.
 * `Document\Header\@docNumber` — targets the `docNumber` attribute of `<Header>`.
+
+### Project Structure
+
+- `schema.sql` — DDL for metadata tables (`xml_templates`, `xml_template_groups`, `xml_template_fields`).
+- `functions.sql` — core rendering engine (`xml_escape_text`, `xml_set_attr`, `xml_parse_nodes`, `xml_find_node`, `xml_clone_subtree`, `xml_render_template`).
+- `demo.sql` — waybill generation example and edge-case integration tests.
+- `.github/workflows/test.yml` — CI integration tests running against live PostgreSQL via GitHub Actions.
 
 ### Quick Start
 
@@ -78,13 +86,14 @@ SELECT public.xml_render_template(1, 42);
 * **Zero Dependencies**: работает на любом инстансе PostgreSQL (включая облачные managed-базы), где недоступны C-расширения или `plpython3u`.
 * **Устойчивость к `xmlns`**: парсер работает со структурой тегов напрямую и не требует громоздкой передачи пространств имён на каждый запрос.
 * **Поддержка атрибутов, пустых и самозакрывающихся тегов**:
-  * пути вида `Document\Header\@docDate` точечно обновляют атрибуты;
+  * пути вида `Document\Header\@docDate` обновляют существующие атрибуты (в одинарных или двойных кавычках с сохранением стиля) либо добавляют отсутствующие, если передано непустое значение;
   * пути вида `Document\Header\Comment` заполняют текстовое содержимое даже изначально пустых тегов `<Comment></Comment>`;
   * самозакрывающиеся теги вида `<Note />` автоматически раскрываются в `<Note>текст</Note>` при наличии значения и остаются нетронутыми `<EmptyFlag />`, если значение не передано.
 * **Автоматическое XML-экранирование**: спецсимволы (`&`, `<`, `>`, `"`, `'`) безопасно экранируются перед вставкой.
 * **Динамическое размножение списков (`repeat_from` / `repeat_to`)**: клонирует целые поддеревья XML (например, строки таблицы или секции `entry`) под каждую строку, возвращённую функцией-источником.
 * **Условное удаление пустых секций (`delete_from` / `delete_to`)**: если функция-источник вернула пустой набор данных, целевая секция автоматически вырезается из документа, чтобы не нарушать XSD-валидацию.
 * **Сессионные переменные (`_xml_session_vars`)**: позволяют переопределять любые поля или передавать контекст окружения на уровне сессии БД.
+* **Поддержка `CDATA`, комментариев и спецконструкций**: корректно обрабатывает секции `<![CDATA[...]]>`, многострочные комментарии (`<!--...-->`), `DOCTYPE` и инструкции `<?...?>`, не нарушая вложенность тегов и не затирая комментарии внутри узлов.
 
 ### Синтаксис путей (`xml_path`)
 
@@ -95,7 +104,7 @@ SELECT public.xml_render_template(1, 42);
 ### Структура проекта
 
 * `schema.sql` — DDL таблиц метаданных (`xml_templates`, `xml_template_groups`, `xml_template_fields`).
-* `functions.sql` — ядро движка (`xml_escape_text`, `xml_parse_nodes`, `xml_find_node`, `xml_clone_subtree`, `xml_render_template`).
+* `functions.sql` — ядро движка (`xml_escape_text`, `xml_set_attr`, `xml_parse_nodes`, `xml_find_node`, `xml_clone_subtree`, `xml_render_template`).
 * `demo.sql` — демонстрационный пример генерации товарной накладной с автопроверками.
 * `.github/workflows/test.yml` — интеграционные тесты на живом PostgreSQL через GitHub Actions.
 
