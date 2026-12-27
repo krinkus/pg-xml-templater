@@ -558,7 +558,7 @@ BEGIN
                         d.content,
                         '^(<[^\s/>]+(?:\s+[^\s=]+\s*=\s*(?:"[^"]*"|''[^'']*''))*)\s*/\s*>$',
                         's'
-                        ))[1] || '>' || public.xml_escape_text(kv.value) || '</' || d.tag_name || '>'
+                        ))[1] || '>' || public.xml_escape_text(m.val) || '</' || d.tag_name || '>'
                     ELSE
                         d.content
                 END
