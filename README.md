@@ -8,7 +8,7 @@
 
 ## English
 
-A declarative template engine and generator for complex nested XML documents written in pure **PL/pgSQL** (zero external C-extensions, XSLT, or `libxml2` dependencies).
+A declarative template engine and generator for complex nested XML documents written in pure **PL/pgSQL** (zero external C-extensions, XSLT, or `libxml2` DOM/XPath processing overhead — preserves original formatting and namespaces).
 
 ### Why this project?
 
@@ -68,7 +68,7 @@ SELECT public.xml_render_template(1, 42);
 
 ## Русский
 
-Декларативный шаблонизатор и генератор сложных XML-документов на чистом **PL/pgSQL** (без внешних C-расширений, XSLT и `libxml2`).
+Декларативный шаблонизатор и генератор сложных XML-документов на чистом **PL/pgSQL** (без внешних C-расширений, XSLT и DOM/XPath-обработки через `libxml2` — полностью сохраняет исходное форматирование и пространства имён).
 
 ### Зачем нужен этот проект
 
