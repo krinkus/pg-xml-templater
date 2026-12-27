@@ -32,9 +32,12 @@ DECLARE
     v_escaped text;
 BEGIN
     IF p_val IS NOT NULL THEN
-        v_escaped := substring(
-            xmlelement(name x, xmlattributes(p_val AS v))::text
-            FROM '^<x v="(.*)"/>$'
+        v_escaped := replace(
+            replace(
+                replace(public.xml_escape_text(p_val), E'\r', '&#xD;'),
+                E'\n', '&#xA;'
+            ),
+            E'\t', '&#x9;'
         );
     END IF;
 
@@ -48,10 +51,6 @@ BEGIN
     );
 
     IF v_match IS NOT NULL THEN
-        IF v_match[2] = '''' AND v_escaped IS NOT NULL THEN
-            v_escaped := replace(v_escaped, '''', '&apos;');
-        END IF;
-
         RETURN v_match[1] || v_match[2] || COALESCE(v_escaped, '') || v_match[2] || v_match[4];
     END IF;
 
