@@ -18,6 +18,52 @@ AS $$
     );
 $$;
 
+CREATE OR REPLACE FUNCTION public.xml_set_attr(
+    p_tag  text,
+    p_attr text,
+    p_val  text
+)
+RETURNS text
+LANGUAGE plpgsql
+IMMUTABLE
+AS $$
+DECLARE
+    v_match   text[];
+    v_escaped text;
+    v_quote   text;
+BEGIN
+    v_escaped := public.xml_escape_text(p_val);
+
+    -- Проверяем от начала тега, чтобы не зацепить совпадение внутри значений предыдущих атрибутов
+    v_match := regexp_match(
+        p_tag,
+        '^(<[^\s/>]+(?:\s+[^\s=]+\s*=\s*(?:"[^"]*"|''[^'']*''))*?\s+'
+        || regexp_replace(p_attr, '([.*+?^${}()|[\]\\])', '\\\1', 'g')
+        || '\s*=\s*)(["''])(.*?)\2',
+        's'
+    );
+
+    IF v_match IS NOT NULL THEN
+        v_quote := v_match[2];
+        RETURN replace(
+            p_tag,
+            v_match[1] || v_quote || v_match[3] || v_quote,
+            v_match[1] || v_quote || v_escaped || v_quote
+        );
+    END IF;
+
+    -- Если атрибута не было в теге, но передано непустое значение — добавляем его
+    IF COALESCE(p_val, '') <> '' THEN
+        v_match := regexp_match(p_tag, '^(.*?)(\s*/?>)$', 's');
+        IF v_match IS NOT NULL THEN
+            RETURN v_match[1] || ' ' || p_attr || '="' || v_escaped || '"' || v_match[2];
+        END IF;
+    END IF;
+
+    RETURN p_tag;
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION public.xml_parse_nodes(p_xml text)
 RETURNS TABLE (
     node_id    bigint,
@@ -43,26 +89,32 @@ BEGIN
         is_self    boolean NOT NULL DEFAULT false
     ) ON COMMIT DROP;
 
-    -- Токенизация XML на теги и текстовые узлы с сохранением порядка
+    -- Токенизация с поддержкой:
+    -- 1. <![CDATA[ ... ]]>
+    -- 2. <!-- ... -->
+    -- 3. <?...?> и <!...> (включая DOCTYPE с [...])
+    -- 4. Обычных тегов с учётом кавычек внутри атрибутов (даже если там есть >)
+    -- 5. Текстовых узлов
     INSERT INTO _xml_nodes_raw (node_id, content, tag_name, is_closing, is_self)
     SELECT
         row_number() OVER () * 2 AS node_id,
         t.tok AS content,
         CASE
-            WHEN t.tok ~ '^<[^!?/][^>]*>$' THEN
+            WHEN t.tok ~ '^<[^!?/]' THEN
                 trim((regexp_match(t.tok, '^<([^\s/>]+)'))[1])
+            WHEN t.tok ~ '^</' THEN
+                trim((regexp_match(t.tok, '^</([^\s>]+)'))[1])
             ELSE NULL
         END AS tag_name,
-        (t.tok ~ '^</[^>]+>$') AS is_closing,
-        (t.tok ~ '^<[^!?][^>]*/>$') AS is_self
+        (t.tok ~ '^</') AS is_closing,
+        (t.tok ~ '^<[^!?](?:[^"''>]|"[^"]*"|''[^'']*'')*/>$') AS is_self
     FROM (
-        SELECT (regexp_matches(p_xml, '<[^>]*>|[^<>]+', 'g'))[1] AS tok
+        SELECT (regexp_matches(
+            p_xml,
+            '<!\[CDATA\[.*?\]\]>|<!--.*?-->|<\?.*?\?>|<!(?:\[[^\]]*\]|[^>])*>|<(?:[^"''>]|"[^"]*"|''[^'']*'')*>|[^<]+',
+            'gs'
+        ))[1] AS tok
     ) t;
-
-    -- Проставляем имена тегов и для закрывающих тегов
-    UPDATE _xml_nodes_raw r
-    SET tag_name = trim((regexp_match(r.content, '^</([^\s>]+)'))[1])
-    WHERE r.is_closing;
 
     -- Вставляем пустые текстовые узлы внутрь пустых парных тегов (<tag></tag>)
     INSERT INTO _xml_nodes_raw (node_id, content, is_closing, is_self)
@@ -131,7 +183,6 @@ BEGIN
     ORDER BY n.node_id;
 END;
 $$;
-
 
 CREATE OR REPLACE FUNCTION public.xml_find_node(p_path text)
 RETURNS bigint
@@ -283,18 +334,18 @@ BEGIN
             UPDATE _xml_slice sl
             SET content = CASE
                 WHEN m.is_attr THEN
-                    regexp_replace(
-                        sl.content,
-                        '(\s)' || m.attr_name || '\s*=\s*"[^"]*"',
-                        '\1' || m.attr_name || '="' || replace(replace(public.xml_escape_text(kv.value), '\', '\\'), '&', '\&') || '"'
-                    )
-                WHEN sl.node_id = m.target_node_id AND sl.content ~ '^<[^!?][^>]*/>$' THEN
+                    public.xml_set_attr(sl.content, m.attr_name, kv.value)
+                WHEN sl.node_id = m.target_node_id
+                     AND sl.content ~ '^<[^!?](?:[^"''>]|"[^"]*"|''[^'']*'')*/>$' THEN
                     CASE
                         WHEN COALESCE(kv.value, '') <> '' THEN
-                            regexp_replace(sl.content, '\s*/\s*>$', '>' || public.xml_escape_text(kv.value) || '</' || sl.tag_name || '>')
+                            (regexp_match(sl.content, '^(.*?)\s*/\s*>$', 's'))[1]
+                            || '>' || public.xml_escape_text(kv.value) || '</' || sl.tag_name || '>'
                         ELSE
                             sl.content
                     END
+                WHEN sl.content LIKE '<![CDATA[%' THEN
+                    '<![CDATA[' || replace(COALESCE(kv.value, ''), ']]>', ']]]]><![CDATA[>') || ']]>'
                 ELSE
                     public.xml_escape_text(kv.value)
             END
@@ -304,11 +355,11 @@ BEGIN
               AND m.upd_order = v_ord.upd_order
               AND (
                   (m.is_attr AND sl.node_id = m.target_node_id)
-                  OR (NOT m.is_attr AND sl.node_id = m.target_node_id AND sl.content ~ '^<[^!?][^>]*/>$')
-                  OR (NOT m.is_attr AND sl.parent_id = m.target_node_id AND sl.tag_name IS NULL AND NOT sl.is_closing)
+                  OR (NOT m.is_attr AND sl.node_id = m.target_node_id AND sl.content ~ '^<[^!?](?:[^"''>]|"[^"]*"|''[^'']*'')*/>$')
+                  OR (NOT m.is_attr AND sl.parent_id = m.target_node_id AND sl.tag_name IS NULL AND NOT sl.is_closing AND (sl.content !~ '^<' OR sl.content LIKE '<![CDATA[%'))
               );
         END LOOP;
-
+            
         INSERT INTO _xml_cloned_buffer (content, parent_id, end_id, tag_name, is_closing)
         SELECT
             content,
@@ -484,18 +535,18 @@ BEGIN
         UPDATE _xml_doc d
         SET content = CASE
             WHEN m.is_attr THEN
-                regexp_replace(
-                    d.content,
-                    '(\s)' || m.attr_name || '\s*=\s*"[^"]*"',
-                    '\1' || m.attr_name || '="' || replace(replace(public.xml_escape_text(m.val), '\', '\\'), '&', '\&') || '"'
-                )
-            WHEN d.node_id = m.target_node_id AND d.content ~ '^<[^!?][^>]*/>$' THEN
+                public.xml_set_attr(d.content, m.attr_name, m.val)
+            WHEN d.node_id = m.target_node_id
+                 AND d.content ~ '^<[^!?](?:[^"''>]|"[^"]*"|''[^'']*'')*/>$' THEN
                 CASE
                     WHEN COALESCE(m.val, '') <> '' THEN
-                        regexp_replace(d.content, '\s*/\s*>$', '>' || public.xml_escape_text(m.val) || '</' || d.tag_name || '>')
+                        (regexp_match(d.content, '^(.*?)\s*/\s*>$', 's'))[1]
+                        || '>' || public.xml_escape_text(m.val) || '</' || d.tag_name || '>'
                     ELSE
                         d.content
                 END
+            WHEN d.content LIKE '<![CDATA[%' THEN
+                '<![CDATA[' || replace(COALESCE(m.val, ''), ']]>', ']]]]><![CDATA[>') || ']]>'
             ELSE
                 public.xml_escape_text(m.val)
         END
@@ -505,8 +556,8 @@ BEGIN
           AND m.upd_order = v_ord.upd_order
           AND (
               (m.is_attr AND d.node_id = m.target_node_id)
-              OR (NOT m.is_attr AND d.node_id = m.target_node_id AND d.content ~ '^<[^!?][^>]*/>$')
-              OR (NOT m.is_attr AND d.parent_id = m.target_node_id AND d.tag_name IS NULL AND NOT d.is_closing)
+              OR (NOT m.is_attr AND d.node_id = m.target_node_id AND d.content ~ '^<[^!?](?:[^"''>]|"[^"]*"|''[^'']*'')*/>$')
+              OR (NOT m.is_attr AND d.parent_id = m.target_node_id AND d.tag_name IS NULL AND NOT d.is_closing AND (d.content !~ '^<' OR d.content LIKE '<![CDATA[%'))
           );
     END LOOP;
 
